@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>貓咪地圖</title>
+<link href="https://cdn.jsdelivr.net/npm/mapbox-gl@3/dist/mapbox-gl.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mapbox-gl@3/dist/mapbox-gl.js"></script>
+<style>
+html,body,#map{margin:0;height:100%;font-family:system-ui,sans-serif}
+.panel{position:fixed;left:12px;right:12px;bottom:32px;background:#fff;color:#222;padding:12px;border-radius:12px;box-shadow:0 2px 12px #0004;z-index:2}
+input,button{font-size:16px;padding:8px;box-sizing:border-box}
+input{width:100%;margin:8px 0}
+.cat{font-size:48px;line-height:1;filter:drop-shadow(0 6px 4px #0006)}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel" id="setup">
+  請貼上 Mapbox 公開金鑰（pk. 開頭）
+  <input id="token" placeholder="pk.…">
+  <button id="start">開始</button>
+</div>
+<div class="panel" id="status" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+try { $('token').value = localStorage.getItem('mbtoken') || ''; } catch (e) {}
+
+$('start').onclick = () => {
+  const token = $('token').value.trim();
+  const say = t => { $('status').hidden = false; $('status').textContent = t; };
+  if (!token.startsWith('pk.')) { alert('金鑰應以 pk. 開頭'); return; }
+  if (!window.mapboxgl) { say('地圖程式載入失敗，請檢查網路。'); return; }
+  try { localStorage.setItem('mbtoken', token); } catch (e) {}
+  $('setup').hidden = true;
+  mapboxgl.accessToken = token;
+
+  let pos = [121.5654, 25.0330]; // 定位失敗時的預設點：台北 101
+  const map = new mapboxgl.Map({
+    container: 'map', style: 'mapbox://styles/mapbox/standard',
+    center: pos, zoom: 17, pitch: 65
+  });
+  const el = document.createElement('div');
+  el.className = 'cat';
+  el.textContent = '🐈';
+  const cat = new mapboxgl.Marker({ element: el, anchor: 'bottom' }).setLngLat(pos).addTo(map);
+  const move = p => { pos = p; cat.setLngLat(p); map.easeTo({ center: p }); };
+
+  let gps = false;
+  map.on('click', e => { if (!gps) move([e.lngLat.lng, e.lngLat.lat]); });
+  map.on('error', () => say('地圖載入錯誤，請確認金鑰與網路。'));
+
+  const fail = () => { gps = false; say('無法取得定位，目前為模擬模式：點地圖即可移動貓咪。'); };
+  say('定位中…');
+  if (!navigator.geolocation) return fail();
+  navigator.geolocation.watchPosition(g => {
+    gps = true;
+    move([g.coords.longitude, g.coords.latitude]);
+    say('GPS 跟隨中，誤差約 ' + Math.round(g.coords.accuracy) + ' 公尺');
+  }, fail, { enableHighAccuracy: true, timeout: 15000 });
+};
+</script>
+</body>
+</html>
